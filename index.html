@@ -67,6 +67,9 @@ input{width:100%;padding:10px;border-radius:10px;border:0;font-size:16px;margin-
 .row button:disabled{background:#59627a}
 .tab.on{background:linear-gradient(180deg,#4ade80,#15803d)}
 #compass{position:fixed;z-index:10;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 54px);width:96px;height:96px;pointer-events:none;filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
+#micInd{position:fixed;z-index:10;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 154px);width:96px;text-align:center;font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.45);border-radius:8px;padding:2px 0;pointer-events:none;display:none}
+#micInd i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ef4444;margin-right:4px;animation:mp 1s infinite}
+@keyframes mp{50%{opacity:.25}}
 #vig{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 50%,rgba(0,0,0,.55) 100%)}
 .fl{font-size:22px;-webkit-text-stroke:1px #7a4b00;text-shadow:0 2px 4px #000}
 #top{width:min(30%,210px);padding:4px 8px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(0,0,0,.28));backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -82,6 +85,7 @@ input{width:100%;padding:10px;border-radius:10px;border:0;font-size:16px;margin-
 <img id="logo" alt="">
 <div id="vig"></div>
 <canvas id="compass" width="192" height="192"></canvas>
+<div id="micInd"><i></i>Mic đang bật</div>
 
 <div class="hud box" id="top">
   <div id="goalTxt"><span id="goalLbl">Nhiệm vụ: 1 tỉ tờ</span><span id="goalNum">0 / 1B</span></div>
@@ -124,8 +128,8 @@ input{width:100%;padding:10px;border-radius:10px;border:0;font-size:16px;margin-
     <div id="netIn" style="display:none">
       <div style="margin-top:10px;text-align:center;font-size:12px">Mã phòng (gửi cho bạn bè)</div>
       <div id="code">------</div>
-      <div style="font-size:12px;margin-top:10px">Âm lượng mic của bạn</div><input type="range" id="rMic" min="0.5" max="5" step="0.1" value="2" style="padding:0">
-      <div style="font-size:12px;margin-top:6px">Âm lượng nghe bạn bè</div><input type="range" id="rSpk" min="0.5" max="6" step="0.1" value="2.5" style="padding:0">
+      <div style="font-size:12px;margin-top:10px">Âm lượng mic của bạn</div><input type="range" id="rMic" min="0.5" max="3" step="0.1" value="1.2" style="padding:0">
+      <div style="font-size:12px;margin-top:6px">Âm lượng nghe bạn bè</div><input type="range" id="rSpk" min="0.5" max="4" step="0.1" value="1.8" style="padding:0">
       <div id="plist" style="font-size:13px;margin-top:6px"></div>
       <button class="btn r" style="width:100%;margin-top:10px" id="bLeave">Rời phòng</button>
     </div>
@@ -155,9 +159,10 @@ const sparkTex=(()=>{const c=document.createElement('canvas');c.width=c.height=3
 const parts=[];
 const glowMat=new THREE.SpriteMaterial({map:sparkTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.5,color:0xb6ffb0});
 function burst(x,y,z,n){if(parts.length>60)return;for(let i=0;i<n;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:sparkTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));s.position.set(x,y,z);s.scale.set(.55,.55,1);scene.add(s);parts.push({s,vx:rnd(-3,3),vy:rnd(3,7),vz:rnd(-3,3),t:0})}}
-let AC=null,MICG=2,SPKG=2.5;
-function ctx(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();return AC}
-function procMic(raw){const a=ctx();const src=a.createMediaStreamSource(raw);const hp=a.createBiquadFilter();hp.type='highpass';hp.frequency.value=90;const g=a.createGain();g.gain.value=MICG;const cp=a.createDynamicsCompressor();cp.threshold.value=-24;cp.ratio.value=6;const d=a.createMediaStreamDestination();src.connect(hp);hp.connect(g);g.connect(cp);cp.connect(d);NET.micGain=g;return d.stream}
+let AC=null,MICG=1.2,SPKG=1.8;
+function ctx(){if(!AC){const C=window.AudioContext||window.webkitAudioContext;try{AC=new C({latencyHint:'balanced'})}catch(e){AC=new C()}AC.onstatechange=()=>{if(AC.state!=='running'){try{AC.resume()}catch(e){}}}}if(AC.state!=='running'){try{AC.resume()}catch(e){}}return AC}
+function limiter(a){const l=a.createDynamicsCompressor();l.threshold.value=-3;l.knee.value=0;l.ratio.value=20;l.attack.value=.003;l.release.value=.1;return l}
+function procMic(raw){const a=ctx();const src=a.createMediaStreamSource(raw);const hp=a.createBiquadFilter();hp.type='highpass';hp.frequency.value=100;const g=a.createGain();g.gain.value=MICG;const lm=limiter(a);const d=a.createMediaStreamDestination();src.connect(hp);hp.connect(g);g.connect(lm);lm.connect(d);NET.micGain=g;return d.stream}
 /* ===== CẤU HÌNH (chỉnh cân bằng ở đây) ===== */
 const GOAL=1e9;
 const MAPS=[
@@ -202,8 +207,8 @@ const autoRate=()=>{let r=0;S.placed.forEach(p=>r+=MAC[p.t].rate);return r*mapMu
 
 /* ===== THREE ===== */
 const cv=document.getElementById('c');
-const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});
-R.setPixelRatio(Math.min(devicePixelRatio||1,2));
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:(devicePixelRatio||1)<2,powerPreference:'high-performance'});
+R.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
 const scene=new THREE.Scene();
 const cam=new THREE.PerspectiveCamera(56,1,.1,300);
 const HL=new THREE.HemisphereLight(0xfff4e0,0x8899aa,.8);scene.add(HL);
@@ -671,24 +676,24 @@ document.getElementById('bNet').onclick=()=>openP('pNet');
 setInterval(()=>{if(document.getElementById('pShop').classList.contains('show')&&!shopList.matches(':active'))renderShop()},700);
 
 /* ===== ONLINE (PeerJS + mic) ===== */
-const NET={peer:null,id:null,host:false,code:null,conns:{},calls:{},stream:null,hasMic:false,remote:{},audio:{},spk:{},raw:null,micGain:null,sendT:0,pend:{}};
+const NET={last:{},callT:{},peer:null,id:null,host:false,code:null,conns:{},calls:{},stream:null,hasMic:false,remote:{},audio:{},spk:{},raw:null,micGain:null,sendT:0,pend:{}};
 const $=id=>document.getElementById(id);
 const nmEl=$('nm');nmEl.value=S.name;
 function setStatus(t){$('status').textContent=t}
 function silentStream(){
-  try{const ac=new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),d=ac.createMediaStreamDestination();g.gain.value=0;o.connect(g);g.connect(d);o.start();return d.stream}catch(e){return new MediaStream()}
+  try{const ac=ctx();const o=ac.createOscillator(),g=ac.createGain(),d=ac.createMediaStreamDestination();g.gain.value=0;o.connect(g);g.connect(d);o.start();return d.stream}catch(e){return new MediaStream()}
 }
 async function getMic(){
-  try{return await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){return null}
+  try{return await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})}catch(e){return null}
 }
 function hashCol(id){let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return new THREE.Color().setHSL((h%360)/360,.7,.5).getHex()}
 async function startRoom(code,host,tries){
-  leaveRoom(true);S.name=(nmEl.value.trim()||S.name).slice(0,14);save();
+  ctx();leaveRoom(true);S.name=(nmEl.value.trim()||S.name).slice(0,14);save();
   setStatus('Đang kết nối...');
   if(typeof Peer==='undefined'){setStatus('Không tải được PeerJS. Kiểm tra mạng.');return}
   const mic=await getMic();NET.hasMic=!!mic;NET.raw=mic;NET.stream=mic?procMic(mic):silentStream();if(!mic)setStatus('Chưa cho phép mic, bạn vẫn nghe được người khác');
   $('bMic').style.display='inline-block';$('bMic').textContent=mic?'Mic: BẬT':'Mic: không có';$('bMic').className=mic?'btn g':'btn r';
-  const peer=new Peer(host?'cashroom'+code:undefined,{debug:0});
+  const peer=new Peer(host?'cashroom'+code:undefined,{debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turns:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]}});
   NET.peer=peer;NET.host=host;NET.code=code;
   peer.on('open',id=>{
     NET.id=id;saveRoom(code,host);
@@ -697,6 +702,7 @@ async function startRoom(code,host,tries){
   });
   peer.on('connection',c=>{if(Object.keys(NET.conns).length>=4&&!NET.conns[c.peer]){c.on('open',()=>{try{c.send({t:'full'})}catch(e){}setTimeout(()=>c.close(),500)});return}setupConn(c)});
   peer.on('call',call=>{call.answer(NET.stream);hookCall(call)});
+  peer.on('disconnected',()=>{if(NET.peer===peer&&!peer.destroyed)setTimeout(()=>{try{peer.reconnect()}catch(e){}},1000)});
   peer.on('error',e=>{
     if(e.type==='unavailable-id'&&host){if(tries&&tries<5){setStatus('Đang mở lại phòng '+code+'...');setTimeout(()=>startRoom(code,true,tries+1),1500)}else startRoom(genCode(),true)}
     else if(e.type==='peer-unavailable'&&(e.message||'').includes('cashroom'+code)){setStatus('Không tìm thấy phòng '+code);leaveRoom()}
@@ -709,15 +715,16 @@ function connectTo(id){
   hookCall(NET.peer.call(id,NET.stream));
 }
 function setupConn(c){
-  NET.conns[c.peer]=c;
+  const prev=NET.conns[c.peer];if(prev&&prev!==c){try{prev.close()}catch(e){}}
+  c._t0=performance.now();NET.conns[c.peer]=c;
   const onOpen=()=>{
     if(NET.host)c.send({t:'peers',list:Object.keys(NET.conns).filter(k=>k!==c.peer)});
     if(!NET.host&&c.peer==='cashroom'+NET.code){setStatus('Đã vào phòng '+NET.code);c.send({t:'bq',m:S.map})}
     sendState(c);c.send({t:'m',list:S.placed});
   };
   if(c.open)onOpen();else c.on('open',onOpen);
-  c.on('data',d=>onData(c.peer,d));
-  c.on('close',()=>drop(c.peer));c.on('error',()=>drop(c.peer));
+  c.on('data',d=>{if(NET.conns[c.peer]!==c)return;NET.last[c.peer]=performance.now();onData(c.peer,d)});
+  c.on('close',()=>{if(NET.conns[c.peer]===c)drop(c.peer)});c.on('error',()=>{if(NET.conns[c.peer]===c)drop(c.peer)});
 }
 function onData(id,d){
   if(!d)return;
@@ -737,23 +744,48 @@ function onData(id,d){
   }
 }
 function g_relabel(r){r.g.remove(r.lb);r.lb=label(r.n);r.g.add(r.lb)}
+function hideRemote(id){const r=NET.remote[id];if(!r)return;scene.remove(r.g);if(r.mg)scene.remove(r.mg);delete NET.remote[id];renderPlayers()}
 function drop(id){
-  delete NET.conns[id];delete NET.pend[id];
-  const r=NET.remote[id];if(r){scene.remove(r.g);if(r.mg)scene.remove(r.mg);delete NET.remote[id]}
-  if(NET.calls[id]){try{NET.calls[id].close()}catch(e){}delete NET.calls[id]}
-  const a=NET.audio[id];if(a){a.remove();delete NET.audio[id]}
+  delete NET.conns[id];delete NET.pend[id];delete NET.last[id];delete NET.callT[id];
+  hideRemote(id);
+  const call=NET.calls[id];delete NET.calls[id];if(call){try{call.close()}catch(e){}}
+  const a=NET.audio[id];if(a){try{if(a._n)a._n.disconnect()}catch(e){}a.remove();delete NET.audio[id]}
+  delete NET.spk[id];
   renderPlayers();
 }
 function hookCall(call){
-  NET.calls[call.peer]=call;
+  const id=call.peer,old=NET.calls[id];
+  NET.calls[id]=call;
+  if(old&&old!==call){try{old.close()}catch(e){}}
   call.on('stream',st=>{
-    let a=NET.audio[call.peer];
-    if(!a){a=document.createElement('audio');a.autoplay=true;a.playsInline=true;a.muted=true;document.body.appendChild(a);NET.audio[call.peer]=a}
+    if(NET.calls[id]!==call)return;
+    let a=NET.audio[id];
+    if(!a){a=document.createElement('audio');a.autoplay=true;a.playsInline=true;a.muted=true;document.body.appendChild(a);NET.audio[id]=a}
     a.srcObject=st;const p=a.play();if(p&&p.catch)p.catch(()=>{});
-    try{const c=ctx();if(a._n)a._n.disconnect();const s=c.createMediaStreamSource(st);const g=c.createGain();g.gain.value=SPKG;const cp=c.createDynamicsCompressor();s.connect(g);g.connect(cp);cp.connect(c.destination);a._n=cp;NET.spk[call.peer]=g}catch(e){a.muted=false}
+    try{const c=ctx();if(a._n)a._n.disconnect();const s=c.createMediaStreamSource(st);const g=c.createGain();g.gain.value=SPKG;const lm=limiter(c);s.connect(g);g.connect(lm);lm.connect(c.destination);a._n=lm;NET.spk[id]=g}catch(e){a.muted=false}
   });
-  call.on('close',()=>{const a=NET.audio[call.peer];if(a){a.remove();delete NET.audio[call.peer]}});
+  const gone=()=>{if(NET.calls[id]!==call)return;delete NET.calls[id];const a=NET.audio[id];if(a){try{if(a._n)a._n.disconnect()}catch(e){}a.remove();delete NET.audio[id]}delete NET.spk[id]};
+  call.on('close',gone);call.on('error',gone);
 }
+setInterval(()=>{const el=document.getElementById('micInd');if(!el)return;const t=NET.peer&&NET.hasMic&&NET.stream?NET.stream.getAudioTracks()[0]:null;el.style.display=(t&&t.enabled)?'block':'none'},300);
+function audioKick(){try{ctx()}catch(e){}for(const k in NET.audio){const a=NET.audio[k];if(a.paused){const p=a.play();if(p&&p.catch)p.catch(()=>{})}}}
+['pointerdown','touchend','click'].forEach(ev=>addEventListener(ev,audioKick,{passive:true}));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)audioKick()});
+setInterval(()=>{if(NET.peer)audioKick()},3000);
+/* canh gác: ẩn người im lặng, gọi lại voice khi rớt */
+setInterval(()=>{
+  if(!NET.peer)return;
+  const now=performance.now();
+  for(const id of Object.keys(NET.conns)){
+    const c=NET.conns[id],t0=c._t0||now,last=NET.last[id]||t0;
+    if(NET.remote[id]&&now-last>8000)hideRemote(id);
+    if(now-last>30000||(!c.open&&now-t0>15000)){try{c.close()}catch(e){}drop(id);continue}
+    if(!NET.stream||!c.open||!NET.id||!(NET.id<id))continue;
+    const call=NET.calls[id],st=call&&call.peerConnection?call.peerConnection.iceConnectionState:'none';
+    const bad=call?(st==='failed'||st==='closed'||st==='disconnected'):(now-t0>5000);
+    if(bad&&now-(NET.callT[id]||0)>6000){NET.callT[id]=now;try{if(call)call.close()}catch(e){}try{hookCall(NET.peer.call(id,NET.stream))}catch(e){}}
+  }
+},2000);
 function sendState(only){
   const m={t:'s',n:S.name,x:+P.x.toFixed(2),z:+P.z.toFixed(2),r:+P.r.toFixed(2),m:S.map,tot:Math.floor(S.total),c:myCol,k:S.skin};
   if(only){if(only.open)only.send(m);return}
@@ -762,13 +794,13 @@ function sendState(only){
 function netUpdate(dt){
   if(!NET.peer)return;
   NET.machT=(NET.machT||0)+dt;if(NET.machT>=2){NET.machT=0;sendMach()}
-  NET.sendT+=dt;if(NET.sendT>=.1){NET.sendT=0;sendState()}
-  for(const id in NET.remote){
+    for(const id in NET.remote){
     const r=NET.remote[id];
     r.x+=(r.tx-r.x)*Math.min(1,dt*10);r.z+=(r.tz-r.z)*Math.min(1,dt*10);
     r.g.position.set(r.x,0,r.z);r.g.rotation.y=r.tr;r.g.visible=(r.map===S.map);
   }
 }
+setInterval(()=>{if(NET.peer)sendState()},100);
 function renderPlayers(){let h='Trong phòng ('+(1+Object.keys(NET.remote).length)+'/5): <b>'+esc(S.name)+'</b> '+fmt(S.total)+' (bạn)';for(const id in NET.remote){const r=NET.remote[id];h+='<br>'+esc(r.n)+' '+fmt(r.tot||0)}$('plist').innerHTML=h}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function showIn(code){$('netIdle').style.display='none';$('netIn').style.display='block';$('code').textContent=code;renderPlayers()}
@@ -883,18 +915,18 @@ function milestones(){
 function showClip(label,blob,ext){
   const url=URL.createObjectURL(blob);
   const box=document.createElement('div');
-  box.style.cssText='position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:999;background:#fff;color:#222;padding:10px 14px;border-radius:12px;font:600 14px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center;max-width:92vw';
+  box.style.cssText='position:fixed;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 58px);transform:translateX(-50%);z-index:30;background:#fff;color:#222;padding:10px 14px;border-radius:12px;font:600 14px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center;max-width:70%';
   const t=document.createElement('span');t.textContent='🎬 '+label;
   const a=document.createElement('a');a.href=url;a.download='ky-niem.'+ext;a.textContent='Lưu video';
   a.style.cssText='background:#22c55e;color:#fff;padding:6px 10px;border-radius:8px;text-decoration:none';
   const x=document.createElement('span');x.textContent='✕';x.style.cssText='cursor:pointer;padding:0 4px';x.onclick=()=>box.remove();
-  box.append(t,a,x);document.body.appendChild(box);
+  box.append(t,a,x);document.getElementById('app').appendChild(box);
 }
 function updateKyBtn(){
   if(!kyBtn){
     kyBtn=document.createElement('button');
-    kyBtn.style.cssText='position:fixed;left:12px;bottom:90px;z-index:998;background:#f59e0b;color:#fff;border:0;padding:8px 12px;border-radius:10px;font:700 13px sans-serif;box-shadow:0 3px 10px rgba(0,0,0,.3);cursor:pointer';
-    kyBtn.onclick=openEditor;document.body.appendChild(kyBtn);
+    kyBtn.style.cssText='position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 78px);z-index:11;background:rgba(245,158,11,.92);color:#fff;border:1px solid rgba(255,255,255,.4);padding:5px 9px;border-radius:10px;font:700 12px sans-serif;box-shadow:0 3px 10px rgba(0,0,0,.3);cursor:pointer';
+    kyBtn.onclick=openEditor;document.getElementById('app').appendChild(kyBtn);
   }
   if(!reelBusy)kyBtn.textContent='🎬 Kỷ niệm ('+SEGS.length+'/'+CLIP_MAX+')';
   kyBtn.style.display=SEGS.length?'block':'none';
@@ -908,7 +940,7 @@ function nextRec(){
 function recSeg(name){
   const cv=R.domElement,mime=clipMime();
   let rec;
-  try{rec=new MediaRecorder(cv.captureStream(30),mime?{mimeType:mime}:undefined)}catch(e){recBusy=false;return}
+  try{rec=new MediaRecorder(cv.captureStream(24),Object.assign({videoBitsPerSecond:2e6},mime?{mimeType:mime}:{}))}catch(e){recBusy=false;return}
   const parts=[];
   rec.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
   rec.onstop=()=>{SEGS.push({name,blob:new Blob(parts,{type:mime||'video/webm'})});recBusy=false;updateKyBtn();nextRec()};
@@ -944,10 +976,10 @@ function openEditor(){
   if(reelBusy||!SEGS.length)return;
   const old=document.getElementById('kyEd');if(old)old.remove();
   const ov=document.createElement('div');ov.id='kyEd';
-  ov.style.cssText='position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box';
+  ov.style.cssText='position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box';
   const card=document.createElement('div');
-  card.style.cssText='background:#fff;color:#222;border-radius:14px;padding:14px;max-width:440px;width:100%;max-height:90vh;overflow:auto;font:14px sans-serif;box-sizing:border-box';
-  const title=document.createElement('b');title.style.fontSize='16px';title.textContent='Chỉnh chữ video kỷ niệm';card.appendChild(title);
+  card.style.cssText='background:#fff;color:#222;border-radius:14px;padding:14px;max-width:440px;width:100%;max-height:92%;overflow:auto;font:14px sans-serif;box-sizing:border-box';
+  card.className='list';const title=document.createElement('b');title.style.fontSize='16px';title.textContent='Chỉnh chữ video kỷ niệm';card.appendChild(title);
   const head=document.createElement('input');head.placeholder='Tiêu đề mở đầu (tuỳ chọn)';
   head.style.cssText='width:100%;margin:10px 0;padding:8px;box-sizing:border-box';card.appendChild(head);
   const rows=[];
@@ -966,7 +998,7 @@ function openEditor(){
   go.onclick=()=>{rows.forEach((r,i)=>{SEGS[i].text=r.inp.value;SEGS[i].style=+r.sel.value});ov.remove();buildReel(head.value.trim())};
   const cancel=document.createElement('button');cancel.textContent='Đóng';
   cancel.style.cssText='padding:10px;border:0;border-radius:10px;background:#eee';cancel.onclick=()=>ov.remove();
-  btns.append(go,cancel);card.appendChild(btns);ov.appendChild(card);document.body.appendChild(ov);
+  btns.append(go,cancel);card.appendChild(btns);ov.appendChild(card);document.getElementById('app').appendChild(ov);
 }
 async function buildReel(head){
   if(reelBusy||!SEGS.length)return;
