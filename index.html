@@ -780,6 +780,7 @@ setInterval(()=>{
     const c=NET.conns[id],t0=c._t0||now,last=NET.last[id]||t0;
     if(NET.remote[id]&&now-last>8000)hideRemote(id);
     if(now-last>30000||(!c.open&&now-t0>15000)){try{c.close()}catch(e){}drop(id);continue}
+    if(!NET.micOn)setOut(null);
     if(!NET.stream||!c.open||!NET.id||!(NET.id<id))continue;
     const call=NET.calls[id],st=call&&call.peerConnection?call.peerConnection.iceConnectionState:'none';
     const bad=call?(st==='failed'||st==='closed'||st==='disconnected'):(now-t0>5000);
@@ -835,17 +836,16 @@ refreshRejoin();
 $('code').onclick=()=>{const c=NET.code;if(c&&navigator.clipboard){navigator.clipboard.writeText(c).then(()=>setStatus('Đã chép mã phòng')).catch(()=>{})}};
 function genCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const r=crypto.getRandomValues(new Uint8Array(8));let s='';for(const x of r)s+=a[x%a.length];return s}
 function setOut(stream){
-  NET.stream=stream;const tr=stream&&stream.getAudioTracks()[0];if(!tr)return;
+  const tr=stream?stream.getAudioTracks()[0]:null;if(stream)NET.stream=stream;
   for(const id in NET.calls){const pc=NET.calls[id].peerConnection;if(!pc)continue;
-    const snd=pc.getSenders().find(x=>x.track?x.track.kind==='audio':true);
-    if(snd){try{snd.replaceTrack(tr)}catch(e){}}}
+    for(const snd of pc.getSenders()){if(snd.track&&snd.track.kind!=='audio')continue;if(!tr&&!snd.track)continue;try{snd.replaceTrack(tr)}catch(e){}}}
 }
 function micOff(quiet){
   if(NET.raw){NET.raw.getTracks().forEach(t=>t.stop());NET.raw=null}
   if(NET.micSrc){try{NET.micSrc.disconnect()}catch(e){}NET.micSrc=null}
   NET.micGain=null;const wasOn=NET.micOn;NET.micOn=false;NET.hasMic=false;
   if(NET.proc){NET.proc.getTracks().forEach(t=>t.stop());NET.proc=null}
-  if(!quiet){if(NET.silent)setOut(NET.silent);$('bMic').textContent='Mic: TẮT';$('bMic').className='btn r'}
+  if(!quiet){NET.stream=NET.silent;setOut(null);$('bMic').textContent='Mic: TẮT';$('bMic').className='btn r'}
 }
 let micBusy=false;
 $('bMic').onclick=async()=>{
